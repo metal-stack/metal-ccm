@@ -321,14 +321,25 @@ func (l *LoadBalancerController) useIPInCluster(ctx context.Context, ip models.V
 	}
 
 	serviceTag := tags.BuildClusterServiceFQNTag(clusterID, s.GetNamespace(), s.GetName())
-	newTags := ip.Tags
+
+	if slices.Contains(ip.Tags, serviceTag) {
+		klog.Infof("fixed ip tag in cluster already present, ip %s, not updating tag %q", *ip.Ipaddress, serviceTag)
+		return &ip, nil
+	}
+
+	newTags := slices.Clone(ip.Tags)
 	newTags = append(newTags, serviceTag)
+
 	klog.Infof("use fixed ip in cluster, ip %s, oldTags: %v, newTags: %v", *ip.Ipaddress, ip.Tags, newTags)
-	iu := &models.V1IPUpdateRequest{
+
+	resp, err := l.MetalService.UpdateIP(ctx, &models.V1IPUpdateRequest{
 		Ipaddress: ip.Ipaddress,
 		Tags:      newTags,
+	})
+	if err != nil {
+		return nil, err
 	}
-	resp, err := l.MetalService.UpdateIP(ctx, iu)
+
 	return resp, err
 }
 
